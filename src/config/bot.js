@@ -1,501 +1,176 @@
-import { logger } from '../utils/logger.js';
+// ─── FILE: src/commands/utility/statusrole.js ───────────────────────────────
+// Slash command: /statusrole add | remove | list
+// Manages botConfig.statusRoles.rules at runtime (in-memory).
+// Wire saveRules() to your DB if you want rules to survive restarts.
+// Requires Manage Roles on the invoking member.
 
-export const botConfig = {
-  // =========================
-  // BOT PRESENCE (what users see under the bot name)
-  // =========================
-  presence: {
-    status: "dnd",
-    activities: [
-      {
-        name: "Custom Status",
-        state: "stalking",
-        type: 4,
-      },
-    ],
-  },
+import {
+  SlashCommandBuilder,
+  PermissionFlagsBits,
+  EmbedBuilder,
+} from 'discord.js';
+import { botConfig, getColor } from '../../config/botConfig.js';
+import { logger } from '../../utils/logger.js';
 
-  // =========================
-  // COMMAND BEHAVIOR
-  // =========================
-  commands: {
-    owners: process.env.OWNER_IDS?.split(",").map((id) => id.trim()).filter(Boolean) || [],
-    defaultCooldown: 3,
-    deleteCommands: false,
-    testGuildId: process.env.TEST_GUILD_ID,
-    maintenanceMode: process.env.MAINTENANCE_MODE === "true",
-    prefix: process.env.PREFIX || "!",
-  },
-
-  // =========================
-  // APPLICATIONS SYSTEM
-  // =========================
-  applications: {
-    defaultQuestions: [
-      { question: "What is your name?", required: true },
-      { question: "How old are you?", required: true },
-      { question: "Why do you want to join?", required: true },
-    ],
-    statusColors: {
-      pending: "#FFA500",
-      approved: "#00FF00",
-      denied: "#FF0000",
-    },
-    applicationCooldown: 24,
-    deleteDeniedAfter: 7,
-    deleteApprovedAfter: 30,
-    managerRoles: [],
-  },
-
-  // =========================
-  // EMBED COLORS & BRANDING
-  // =========================
-  embeds: {
-    colors: {
-      primary: "#336699",
-      secondary: "#2F3136",
-      success: "#57F287",
-      error: "#ED4245",
-      warning: "#FEE75C",
-      info: "#3498DB",
-      light: "#FFFFFF",
-      dark: "#202225",
-      gray: "#99AAB5",
-      blurple: "#5865F2",
-      green: "#57F287",
-      yellow: "#FEE75C",
-      fuchsia: "#EB459E",
-      red: "#ED4245",
-      black: "#000000",
-      giveaway: {
-        active: "#57F287",
-        ended: "#ED4245",
-      },
-      ticket: {
-        open: "#57F287",
-        claimed: "#FAA61A",
-        closed: "#ED4245",
-        pending: "#99AAB5",
-      },
-      economy: "#F1C40F",
-      birthday: "#E91E63",
-      moderation: "#9B59B6",
-      priority: {
-        none: "#95A5A6",
-        low: "#3498db",
-        medium: "#2ecc71",
-        high: "#f1c40f",
-        urgent: "#e74c3c",
-      },
-    },
-    footer: {
-      text: "Titan Bot",
-      icon: null,
-    },
-    thumbnail: null,
-    author: {
-      name: null,
-      icon: null,
-      url: null,
-    },
-  },
-
-  // =========================
-  // ECONOMY SETTINGS
-  // =========================
-  economy: {
-    currency: {
-      name: "coins",
-      namePlural: "coins",
-      symbol: "$",
-    },
-    startingBalance: 0,
-    baseBankCapacity: 100000,
-    dailyAmount: 100,
-    workMin: 10,
-    workMax: 100,
-    begMin: 5,
-    begMax: 50,
-    cooldowns: {
-      daily: 24 * 60 * 60 * 1000,
-      work: 60 * 60 * 1000,
-      crime: 2 * 60 * 60 * 1000,
-      rob: 4 * 60 * 60 * 1000,
-    },
-    robSuccessRate: 0.4,
-    robFailJailTime: 3600000,
-  },
-
-  // =========================
-  // SHOP SETTINGS
-  // =========================
-  shop: {},
-
-  // =========================
-  // TICKET SYSTEM
-  // =========================
-  tickets: {
-    defaultCategory: null,
-    supportRoles: [],
-    priorities: {
-      none:   { emoji: "⚪", color: "#95A5A6", label: "None"   },
-      low:    { emoji: "🟢", color: "#2ECC71", label: "Low"    },
-      medium: { emoji: "🟡", color: "#F1C40F", label: "Medium" },
-      high:   { emoji: "🔴", color: "#E74C3C", label: "High"   },
-      urgent: { emoji: "🚨", color: "#E91E63", label: "Urgent" },
-    },
-    defaultPriority: "none",
-    archiveCategory: null,
-    logChannel: null,
-  },
-
-  // =========================
-  // GIVEAWAY SETTINGS
-  // =========================
-  giveaways: {
-    defaultDuration: 86400000,
-    minimumWinners: 1,
-    maximumWinners: 10,
-    minimumDuration: 300000,
-    maximumDuration: 2592000000,
-    allowedRoles: [],
-    bypassRoles: [],
-  },
-
-  // =========================
-  // BIRTHDAY SETTINGS
-  // =========================
-  birthday: {
-    defaultRole: null,
-    announcementChannel: null,
-    timezone: "UTC",
-  },
-
-  // =========================
-  // VERIFICATION SETTINGS
-  // =========================
-  verification: {
-    defaultMessage: "Click the button below to verify yourself and gain access to the server!",
-    defaultButtonText: "Verify",
-    autoVerify: {
-      defaultCriteria: "none",
-      defaultAccountAgeDays: 7,
-      serverSizeThreshold: 1000,
-      minAccountAge: 1,
-      maxAccountAge: 365,
-      sendDMNotification: true,
-      criteria: {
-        account_age: "Account must be older than specified days",
-        server_size: "All users if server has less than 1000 members",
-        none: "All users immediately",
-      },
-    },
-    verificationCooldown: 5000,
-    maxVerificationAttempts: 3,
-    attemptWindow: 60000,
-    maxCooldownEntries: 10000,
-    maxAttemptEntries: 10000,
-    cooldownCleanupInterval: 300000,
-    maxAuditMetadataBytes: 4096,
-    maxInMemoryAuditEntries: 1000,
-    logAllVerifications: true,
-    keepAuditTrail: true,
-  },
-
-  // =========================
-  // WELCOME / GOODBYE MESSAGES
-  // =========================
-  welcome: {
-    defaultWelcomeMessage: "Welcome {user} to {server}! We now have {memberCount} members!",
-    defaultGoodbyeMessage: "{user} has left the server. We now have {memberCount} members.",
-    defaultWelcomeChannel: null,
-    defaultGoodbyeChannel: null,
-  },
-
-  // =========================
-  // COUNTER CHANNELS
-  // =========================
-  counters: {
-    defaults: {
-      name: "{name} Counter",
-      description: "Server {name} counter",
-      type: "voice",
-      channelName: "{name}-{count}",
-    },
-    permissions: {
-      deny: ["VIEW_CHANNEL"],
-      allow: ["VIEW_CHANNEL", "CONNECT", "SPEAK"],
-    },
-    messages: {
-      created: "✅ Created counter **{name}**",
-      deleted: "🗑️ Deleted counter **{name}**",
-      updated: "🔄 Updated counter **{name}**",
-    },
-    types: {
-      members: {
-        name: "👥 Members",
-        description: "Total members in the server",
-        getCount: (guild) => guild.memberCount.toString(),
-      },
-      bots: {
-        name: "🤖 Bots",
-        description: "Total bot accounts in the server",
-        getCount: (guild) =>
-          guild.members.cache.filter((m) => m.user.bot).size.toString(),
-      },
-      members_only: {
-        name: "👤 Humans",
-        description: "Total human members (non-bots)",
-        getCount: (guild) =>
-          guild.members.cache.filter((m) => !m.user.bot).size.toString(),
-      },
-    },
-  },
-
-  // =========================
-  // STATUS ROLES
-  // =========================
-  // Assign / remove roles based on what text a member is repping in their custom status.
-  //
-  // rules[] — add entries here OR use /statusrole add in Discord:
-  //   {
-  //     substring : '/according',   // text to match (case-insensitive)
-  //     roleId    : '123456789',    // role to give
-  //     guildId   : '987654321',    // optional — omit to apply in every guild
-  //   }
-  //
-  // removeOnUnrep   — strip the role the moment the status no longer matches.
-  // sweepIntervalMs — periodic full-cache sweep (catches missed presences on startup).
-  //                   Set to 0 to disable.
-  statusRoles: {
-    rules: [
-      // Seed your /according rule here so it survives bot restarts.
-      // Replace ROLE_ID and GUILD_ID with your real IDs, then uncomment:
-      //
-      // {
-      //   substring : '/according',
-      //   roleId    : 'ROLE_ID',
-      //   guildId   : 'GUILD_ID',
-      // },
-    ],
-    removeOnUnrep: true,
-    sweepIntervalMs: 10 * 60 * 1000, // 10 minutes; 0 = off
-  },
-
-  // =========================
-  // GENERIC BOT MESSAGES
-  // =========================
-  messages: {
-    noPermission: "You do not have permission to use this command.",
-    cooldownActive: "Please wait {time} before using this command again.",
-    errorOccurred: "An error occurred while executing this command.",
-    missingPermissions: "I am missing required permissions to perform this action.",
-    commandDisabled: "This command has been disabled.",
-    maintenanceMode: "The bot is currently in maintenance mode.",
-  },
-
-  // =========================
-  // FEATURE TOGGLES
-  // =========================
-  features: {
-    // Core systems.
-    economy: true,
-    leveling: true,
-    moderation: true,
-    logging: true,
-    welcome: true,
-
-    // Community engagement systems.
-    tickets: true,
-    giveaways: true,
-    birthday: true,
-    counter: true,
-
-    // Security and self-service systems.
-    verification: true,
-    reactionRoles: true,
-    joinToCreate: true,
-
-    // Utility/quality-of-life modules.
-    voice: true,
-    search: true,
-    tools: true,
-    utility: true,
-    community: true,
-    fun: true,
-    music: true,
-
-    // Status-role watcher.
-    statusRoles: true,
-  },
-};
-
-// =============================================================================
-// VALIDATION
-// =============================================================================
-export function validateConfig(config) {
-  const errors = [];
-
-  if (process.env.NODE_ENV !== 'production') {
-    logger.debug('Environment variables check:');
-    logger.debug('DISCORD_TOKEN exists:', !!process.env.DISCORD_TOKEN);
-    logger.debug('TOKEN exists:', !!process.env.TOKEN);
-    logger.debug('CLIENT_ID exists:', !!process.env.CLIENT_ID);
-    logger.debug('GUILD_ID exists:', !!process.env.GUILD_ID);
-    logger.debug('POSTGRES_HOST exists:', !!process.env.POSTGRES_HOST);
-    logger.debug('NODE_ENV:', process.env.NODE_ENV);
-  }
-
-  if (!process.env.DISCORD_TOKEN && !process.env.TOKEN) {
-    errors.push("Bot token is required (DISCORD_TOKEN or TOKEN environment variable)");
-  }
-
-  if (!process.env.CLIENT_ID) {
-    errors.push("Client ID is required (CLIENT_ID environment variable)");
-  }
-
-  if (process.env.NODE_ENV === 'production') {
-    const hasConnectionUrl = Boolean(process.env.POSTGRES_URL || process.env.DATABASE_URL);
-
-    if (!hasConnectionUrl) {
-      if (!process.env.POSTGRES_HOST) {
-        errors.push("PostgreSQL connection is required in production (set DATABASE_URL/POSTGRES_URL, or POSTGRES_HOST)");
-      }
-      if (!process.env.POSTGRES_USER) {
-        errors.push("PostgreSQL user is required in production (set DATABASE_URL/POSTGRES_URL, or POSTGRES_USER)");
-      }
-      if (!process.env.POSTGRES_PASSWORD) {
-        errors.push("PostgreSQL password is required in production (set DATABASE_URL/POSTGRES_URL, or POSTGRES_PASSWORD)");
-      }
-    }
-  }
-
-  return errors;
+// ── Persistence stub ──────────────────────────────────────────────────────────
+// Replace with your DB write to persist rules across restarts.
+async function saveRules(_rules) {
+  // e.g. await db.query(
+  //   'UPDATE guild_config SET status_roles = $1 WHERE guild_id = $2',
+  //   [JSON.stringify(_rules), guildId]
+  // );
 }
 
-const configErrors = validateConfig(botConfig);
-if (configErrors.length > 0) {
-  logger.error("Bot configuration errors:", configErrors.join("\n"));
-  if (process.env.NODE_ENV === "production") {
-    process.exit(1);
-  }
-}
-
-export const BotConfig = botConfig;
-
-// =============================================================================
-// COMMAND CATEGORY → FEATURE MAP
-// =============================================================================
-const COMMAND_CATEGORY_FEATURE_MAP = {
-  birthday:      "birthday",
-  community:     "community",
-  economy:       "economy",
-  fun:           "fun",
-  giveaway:      "giveaways",
-  jointocreate:  "joinToCreate",
-  leveling:      "leveling",
-  logging:       "logging",
-  moderation:    "moderation",
-  music:         "music",
-  reaction_roles:"reactionRoles",
-  search:        "search",
-  serverstats:   "counter",
-  ticket:        "tickets",
-  tools:         "tools",
-  utility:       "utility",
-  verification:  "verification",
-  welcome:       "welcome",
-  status_roles:  "statusRoles",   // ← new
-};
-
-function normalizeCategoryKey(category) {
-  return String(category || "").trim().toLowerCase().replace(/\s+/g, "_");
-}
-
-// =============================================================================
-// EXPORTED HELPERS
-// =============================================================================
-export function getCommandPrefix() {
-  return botConfig.commands?.prefix ?? "!";
-}
-
-export function getBotOwners() {
-  return (botConfig.commands?.owners ?? [])
-    .map((id) => String(id).trim())
-    .filter(Boolean);
-}
-
-export function isBotOwner(userId) {
-  if (!userId) return false;
-  return getBotOwners().includes(String(userId));
-}
-
-export function isMaintenanceMode() {
-  return botConfig.commands?.maintenanceMode === true;
-}
-
-export function getBotMessage(key, replacements = {}) {
-  let message = botConfig.messages?.[key] || key;
-  for (const [placeholder, value] of Object.entries(replacements)) {
-    message = message.replace(
-      new RegExp(`\\{${placeholder}\\}`, "g"),
-      String(value),
-    );
-  }
-  return message;
-}
-
-export function isFeatureEnabled(featureKey) {
-  if (!featureKey) return true;
-  return botConfig.features?.[featureKey] !== false;
-}
-
-export function isCommandCategoryEnabled(category) {
-  const normalized = normalizeCategoryKey(category);
-  if (!normalized || normalized === "core") return true;
-  const featureKey = COMMAND_CATEGORY_FEATURE_MAP[normalized];
-  if (!featureKey) return true;
-  return isFeatureEnabled(featureKey);
-}
-
-export function getApplicationStatusColor(status) {
-  const colors = botConfig.applications?.statusColors || {};
-  const hex = colors[status];
-  return hex
-    ? getColor(hex)
-    : getColor(
-        status === "approved" ? "success" : status === "denied" ? "error" : "warning",
-      );
-}
-
-export function getDefaultApplicationQuestions() {
-  return (botConfig.applications?.defaultQuestions || [])
-    .map((entry) => (typeof entry === "string" ? entry : entry.question))
-    .filter(Boolean);
-}
-
-export function getColor(path, fallback = "#99AAB5") {
-  if (typeof path === "number") return path;
-  if (typeof path === "string" && path.startsWith("#")) {
-    return parseInt(path.replace("#", ""), 16);
-  }
-  const result = path
-    .split(".")
-    .reduce(
-      (obj, key) => (obj && obj[key] !== undefined ? obj[key] : fallback),
-      botConfig.embeds.colors,
-    );
-  if (typeof result === "string" && result.startsWith("#")) {
-    return parseInt(result.replace("#", ""), 16);
-  }
-  return result;
-}
-
-export function getRandomColor() {
-  const colors = Object.values(botConfig.embeds.colors).flatMap((color) =>
-    typeof color === "string" ? color : Object.values(color),
+// ── Helpers ───────────────────────────────────────────────────────────────────
+function rulesForGuild(guildId) {
+  return (botConfig.statusRoles.rules ?? []).filter(
+    (r) => !r.guildId || r.guildId === guildId,
   );
-  return colors[Math.floor(Math.random() * colors.length)];
 }
 
-export default botConfig;
+// ── Command definition ────────────────────────────────────────────────────────
+export default {
+  category: 'utility',
+
+  data: new SlashCommandBuilder()
+    .setName('statusrole')
+    .setDescription('Manage status-based auto-roles.')
+    .setDefaultMemberPermissions(PermissionFlagsBits.ManageRoles)
+
+    // /statusrole add <substring> <role>
+    .addSubcommand((sub) =>
+      sub
+        .setName('add')
+        .setDescription('Grant a role when a member reps a string in their status.')
+        .addStringOption((opt) =>
+          opt
+            .setName('substring')
+            .setDescription('Text to match inside the custom status (e.g. /according)')
+            .setRequired(true),
+        )
+        .addRoleOption((opt) =>
+          opt
+            .setName('role')
+            .setDescription('Role to assign when the status matches.')
+            .setRequired(true),
+        ),
+    )
+
+    // /statusrole remove <substring> <role>
+    .addSubcommand((sub) =>
+      sub
+        .setName('remove')
+        .setDescription('Delete a status-role rule.')
+        .addStringOption((opt) =>
+          opt
+            .setName('substring')
+            .setDescription('The substring of the rule to delete.')
+            .setRequired(true),
+        )
+        .addRoleOption((opt) =>
+          opt
+            .setName('role')
+            .setDescription('The role of the rule to delete.')
+            .setRequired(true),
+        ),
+    )
+
+    // /statusrole list
+    .addSubcommand((sub) =>
+      sub.setName('list').setDescription('List all active status-role rules for this server.'),
+    ),
+
+  async execute(interaction) {
+    const sub     = interaction.options.getSubcommand();
+    const guildId = interaction.guildId;
+
+    // ── ADD ──────────────────────────────────────────────────────────────────
+    if (sub === 'add') {
+      const substring = interaction.options.getString('substring', true).trim();
+      const role      = interaction.options.getRole('role', true);
+
+      // Duplicate guard.
+      const exists = botConfig.statusRoles.rules.some(
+        (r) =>
+          r.guildId === guildId &&
+          r.substring.toLowerCase() === substring.toLowerCase() &&
+          r.roleId === role.id,
+      );
+      if (exists) {
+        return interaction.reply({
+          content: `A rule for \`${substring}\` → <@&${role.id}> already exists.`,
+          flags: 64,
+        });
+      }
+
+      botConfig.statusRoles.rules.push({ substring, roleId: role.id, guildId });
+      await saveRules(botConfig.statusRoles.rules);
+      logger.info(`[StatusRoles] Rule added: "${substring}" → ${role.name} (${guildId})`);
+
+      const embed = new EmbedBuilder()
+        .setColor(getColor('success'))
+        .setTitle('Status Role Added')
+        .setDescription(
+          `Members whose custom status contains **${substring}** will receive <@&${role.id}>.`,
+        )
+        .setFooter({ text: botConfig.embeds.footer.text });
+
+      return interaction.reply({ embeds: [embed], flags: 64 });
+    }
+
+    // ── REMOVE ───────────────────────────────────────────────────────────────
+    if (sub === 'remove') {
+      const substring = interaction.options.getString('substring', true).trim();
+      const role      = interaction.options.getRole('role', true);
+
+      const before = botConfig.statusRoles.rules.length;
+      botConfig.statusRoles.rules = botConfig.statusRoles.rules.filter(
+        (r) =>
+          !(
+            r.guildId === guildId &&
+            r.substring.toLowerCase() === substring.toLowerCase() &&
+            r.roleId === role.id
+          ),
+      );
+
+      if (botConfig.statusRoles.rules.length === before) {
+        return interaction.reply({
+          content: `No matching rule found for \`${substring}\` → <@&${role.id}>.`,
+          flags: 64,
+        });
+      }
+
+      await saveRules(botConfig.statusRoles.rules);
+      logger.info(`[StatusRoles] Rule removed: "${substring}" → ${role.name} (${guildId})`);
+
+      return interaction.reply({
+        content: `Rule removed: \`${substring}\` → <@&${role.id}>.`,
+        flags: 64,
+      });
+    }
+
+    // ── LIST ─────────────────────────────────────────────────────────────────
+    if (sub === 'list') {
+      const guildRules = rulesForGuild(guildId);
+
+      if (!guildRules.length) {
+        return interaction.reply({
+          content: 'No status-role rules configured for this server.',
+          flags: 64,
+        });
+      }
+
+      const lines = guildRules.map(
+        (r, i) => `\`${i + 1}.\` **${r.substring}** → <@&${r.roleId}>`,
+      );
+
+      const embed = new EmbedBuilder()
+        .setColor(getColor('info'))
+        .setTitle('Status Role Rules')
+        .setDescription(lines.join('\n'))
+        .setFooter({ text: botConfig.embeds.footer.text });
+
+      return interaction.reply({ embeds: [embed], flags: 64 });
+    }
+  },
+};
